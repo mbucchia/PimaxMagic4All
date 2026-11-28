@@ -119,13 +119,6 @@
       <Command>copy $(SolutionDir)\external\Varjo\bin\VarjoLib.dll $(OutDir)
 copy $(SolutionDir)\external\LibMagic\LibMagicD3D1164.dll $(OutDir)
 copy $(ProjectDir)\Magic4All.json $(OutDir)
-
-REM Sign the DLLs.
-if not defined PFX_PASSWORD goto skip_signing
-if not defined PFX_NAME set PFX_NAME=selfsigncert
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(OutDir)\VarjoLib.dll
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(TargetPath)
-:skip_signing
 </Command>
     </PostBuildEvent>
     <PostBuildEvent>
@@ -157,13 +150,6 @@ $(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbu
       <Command>copy $(SolutionDir)\external\Varjo\bin\VarjoLib32.dll $(OutDir)
 copy $(SolutionDir)\external\LibMagic\LibMagicD3D1132.dll $(OutDir)
 copy $(ProjectDir)\Magic4All-32.json $(OutDir)
-
-REM Sign the DLLs.
-if not defined PFX_PASSWORD goto skip_signing
-if not defined PFX_NAME set PFX_NAME=selfsigncert
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(OutDir)\VarjoLib32.dll
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(TargetPath)
-:skip_signing
 
 REM Also place the 32-bit binaries next to DFR-UI.exe (shipping folder).
 if not exist $(SolutionDir)\bin\x64\$(Configuration)\ mkdir $(SolutionDir)\bin\x64\$(Configuration)\
@@ -206,13 +192,6 @@ copy $(OutDir)\Magic4All-32.json $(SolutionDir)\bin\x64\$(Configuration)\
       <Command>copy $(SolutionDir)\external\Varjo\bin\VarjoLib.dll $(OutDir)
 copy $(SolutionDir)\external\LibMagic\LibMagicD3D1164.dll $(OutDir)
 copy $(ProjectDir)\Magic4All.json $(OutDir)
-
-REM Sign the DLLs.
-if not defined PFX_PASSWORD goto skip_signing
-if not defined PFX_NAME set PFX_NAME=selfsigncert
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(OutDir)\VarjoLib.dll
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(TargetPath)
-:skip_signing
 </Command>
     </PostBuildEvent>
     <PostBuildEvent>
@@ -248,13 +227,6 @@ $(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbu
       <Command>copy $(SolutionDir)\external\Varjo\bin\VarjoLib32.dll $(OutDir)
 copy $(SolutionDir)\external\LibMagic\LibMagicD3D1132.dll $(OutDir)
 copy $(ProjectDir)\Magic4All-32.json $(OutDir)
-
-REM Sign the DLLs.
-if not defined PFX_PASSWORD goto skip_signing
-if not defined PFX_NAME set PFX_NAME=selfsigncert
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(OutDir)\VarjoLib32.dll
-$(SolutionDir)\signing\signtool.exe sign /d "PvrEmu" /du "https://github.com/mbucchia/PimaxMagic4All" /f $(SolutionDir)\signing\%PFX_NAME%.pfx /p "%PFX_PASSWORD%" /v $(TargetPath)
-:skip_signing
 
 REM Also place the 32-bit binaries next to DFR-UI.exe (shipping folder).
 if not exist $(SolutionDir)\bin\x64\$(Configuration)\ mkdir $(SolutionDir)\bin\x64\$(Configuration)\
