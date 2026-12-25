@@ -1,6 +1,7 @@
 // Microsoft Visual C++ generated resource script.
 //
 #include "resource.h"
+#include "version.gen.h"
 
 #define APSTUDIO_READONLY_SYMBOLS
 /////////////////////////////////////////////////////////////////////////////
@@ -51,8 +52,8 @@ END
 //
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,0,3,0
- PRODUCTVERSION 1,0,3,0
+ FILEVERSION MAGIC4ALL_VERSION
+ PRODUCTVERSION MAGIC4ALL_VERSION
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -67,12 +68,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileVersion", "1.0.0.0"
-            VALUE "InternalName", "libPVRClient64.dll"
+            VALUE "CompanyName", "Matthieu Bucchianeri"
+            VALUE "FileDescription", "PimaxMagic4All Foveated Rendering"
+            VALUE "FileVersion", MAGIC4ALL_VERSION_STRING
+            VALUE "InternalName", MAGIC4ALL_FILE_NAME
             VALUE "LegalCopyright", "Copyright (c) 2023-2026 Matthieu Bucchianeri"
-            VALUE "OriginalFilename", "libPVRClient64.dll"
+            VALUE "OriginalFilename", MAGIC4ALL_FILE_NAME
             VALUE "ProductName", "PimaxMagic4All"
-            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "ProductVersion", MAGIC4ALL_VERSION_AND_COMMIT
         END
     END
     BLOCK "VarFileInfo"

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- The only place to change the version. -->
+  <PropertyGroup>
+    <VersionMajor>1</VersionMajor>
+    <VersionMinor>1</VersionMinor>
+    <VersionPatch>0</VersionPatch>
+  </PropertyGroup>
+
+  <!-- C++ projects: generate version.gen.h in the intermediate directory. -->
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectExtension)'=='.vcxproj'">
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+  </ItemDefinitionGroup>
+  <Target Name="GenerateVersionHeader" BeforeTargets="ClCompile;ResourceCompile" Condition="'$(MSBuildProjectExtension)'=='.vcxproj'">
+    <Exec Command="git --no-optional-locks describe --always --dirty --exclude=*" WorkingDirectory="$(MSBuildThisFileDirectory)" ConsoleToMSBuild="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ConsoleOutput" PropertyName="CommitHash" />
+      <Output TaskParameter="ExitCode" PropertyName="CommitHashExitCode" />
+    </Exec>
+    <PropertyGroup>
+      <CommitHash Condition="'$(CommitHashExitCode)'!='0'">unknown</CommitHash>
+    </PropertyGroup>
+    <ItemGroup>
+      <VersionHeaderLine Include="#define MAGIC4ALL_VERSION $(VersionMajor),$(VersionMinor),$(VersionPatch),0" />
+      <VersionHeaderLine Include="#define MAGIC4ALL_VERSION_STRING &quot;$(VersionMajor).$(VersionMinor).$(VersionPatch)&quot;" />
+      <VersionHeaderLine Include="#define MAGIC4ALL_VERSION_AND_COMMIT &quot;$(VersionMajor).$(VersionMinor).$(VersionPatch)-$(CommitHash)&quot;" />
+      <VersionHeaderLine Include="#define MAGIC4ALL_FILE_NAME &quot;$(TargetName)$(TargetExt)&quot;" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntDir)version.gen.h" Lines="@(VersionHeaderLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+
+  <!-- C# projects: generate the assembly version in the intermediate directory. -->
+  <Target Name="GenerateAssemblyVersion" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectExtension)'=='.csproj'">
+    <ItemGroup>
+      <AssemblyVersionLine Include="[assembly: System.Reflection.AssemblyVersion(&quot;$(VersionMajor).$(VersionMinor).$(VersionPatch).0&quot;)]" />
+      <AssemblyVersionLine Include="[assembly: System.Reflection.AssemblyFileVersion(&quot;$(VersionMajor).$(VersionMinor).$(VersionPatch).0&quot;)]" />
+      <Compile Include="$(IntermediateOutputPath)AssemblyVersion.gen.cs" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)AssemblyVersion.gen.cs" Lines="@(AssemblyVersionLine)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+  </Target>
+</Project>

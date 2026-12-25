@@ -273,6 +273,7 @@ copy $(OutDir)\Magic4All-32.json $(SolutionDir)\bin\x64\$(Configuration)\
   <ItemGroup>
     <ResourceCompile Include="resource.rc" />
   </ItemGroup>
+  <Import Project="..\version.targets" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
     <Import Project="$(SolutionDir)packages\Detours.4.0.1\build\native\Detours.targets" Condition="Exists('$(SolutionDir)packages\Detours.4.0.1\build\native\Detours.targets')" />
