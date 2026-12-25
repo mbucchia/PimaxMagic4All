@@ -2,7 +2,7 @@
 
 ## What does it do?
 
-This utility lets you use the Pimax Foveated Rendering feature with headsets other than Pimax. It re-implements a few parts of the Pimax PVR API (publicly available [from Pimax's website](https://developer.pimax.com/document/sdk/native/native-pc-xr-sdk.html)) to allow the Pimax Foveated Rendering code to run without the rest of the Pimax software. It loads the Pimax Foveated Rendering library (`LibMagicD3D1164.dll`, available from the Pimax Play software) into the currently running SteamVR OpenVR application.
+This utility lets you use the Pimax Foveated Rendering feature with headsets other than Pimax. It re-implements a few parts of the Pimax PVR API (publicly available [from Pimax's website](https://developer.pimax.com/document/sdk/native/native-pc-xr-sdk.html)) to allow the Pimax Foveated Rendering code to run without the rest of the Pimax software. It loads the Pimax Foveated Rendering library (`LibMagicD3D1164.dll`, available from the Pimax Play software) into the currently running OpenVR (SteamVR) or OpenXR application. Only Direct3D 11 applications are supported.
 
 Pimax is a Virtual Reality headset vendor who most recently released the [Pimax Crystal](https://pimax.com/crystal/), a high-end headset with support for eye tracking and therefore Dynamic Foveated Rendering (DFR) through their software suite.
 
@@ -28,7 +28,9 @@ Double-click `DFR-UI.exe`.
 
 ![image](images/no-app.png)
 
-Start SteamVR and the game of your choice. Enable Foveated Rendering in the user interface through the setting of your choice (Maximum means best performance but possibly more noticeable degradation in quality).
+On first run, the app offers to register its OpenXR API layer, which requires administrator privileges. This is only needed for OpenXR games, and can be changed later with the "Enable/Disable OpenXR support" button, which is shown when no OpenVR game is running. Changes apply to OpenXR games started afterwards.
+
+Start the game of your choice (for OpenVR games, start SteamVR first). Enable Foveated Rendering in the user interface through the setting of your choice (Maximum means best performance but possibly more noticeable degradation in quality).
 
 If all went well, you will now have foveated rendering in your app. In case of doubt, see [Troubleshooting](#troubleshooting) for ways to check whether a game is working properly.
 
@@ -38,14 +40,20 @@ If all went well, you will now have foveated rendering in your app. In case of d
 
 - Restart the `DFR-UI.exe` utility.
 
-- Try pressing the "Try Re-Attach" button.
+- For OpenVR games, try pressing the "Try Re-Attach" button.
+
+- For OpenXR games, make sure that OpenXR support was enabled before starting the game, and that `DFR-UI` is open.
+
+## Uninstalling
+
+If you enabled OpenXR support, press "Disable OpenXR support" before deleting the folder.
 
 ## Updating the LibMagic DLLs
 
 You probably don't need to do this, but just in case Pimax publishes significant fixes/improvements...
 
 1) Install [Pimax Play](https://pimax.com/pimax-pc) from the Pimax website. This is temporary, you can uninstall it after we grab the necessary files.
-**At time of writing, Pimax Play 1.16 was successfully tested.**
+**The DLLs included in this release are from Pimax Play 2.0.2.**
 
 2) Go to `%ProgramFiles%\Pimax\Runtime` and copy the `LibMagicD3D1164.dll` and `LibMagicD3D1132.dll` files into the folder where you installed the Foveated Rendering Utility.
 **The `LibMagicD3D11*.dll` files shall be next to the `DFR-UI.exe` file.**
