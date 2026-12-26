@@ -46,7 +46,6 @@
     <Reference Include="System.Data" />
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
-    <Reference Include="System.Net.Http" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
@@ -65,6 +64,7 @@
     <Compile Include="OpenXRLayer.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="SteamVRApp.cs" />
+    <Compile Include="UpdateCheck.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <EmbeddedResource Include="MainForm.resx">
       <DependentUpon>MainForm.cs</DependentUpon>

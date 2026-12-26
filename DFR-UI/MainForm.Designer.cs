@@ -48,6 +48,7 @@ namespace DFR_UI
             this.forceFixed = new System.Windows.Forms.CheckBox();
             this.recordToggle = new System.Windows.Forms.Button();
             this.frameTimeLabel = new System.Windows.Forms.Label();
+            this.updateButton = new System.Windows.Forms.Button();
             this.timer1 = new System.Windows.Forms.Timer(this.components);
             this.tableLayoutPanel1.SuspendLayout();
             this.flowLayoutPanel1.SuspendLayout();
@@ -275,6 +276,17 @@ namespace DFR_UI
             this.frameTimeLabel.Size = new System.Drawing.Size(0, 13);
             this.frameTimeLabel.TabIndex = 9;
             // 
+            // updateButton
+            // 
+            this.updateButton.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Bold);
+            this.updateButton.Location = new System.Drawing.Point(389, 122);
+            this.updateButton.Name = "updateButton";
+            this.updateButton.Size = new System.Drawing.Size(134, 26);
+            this.updateButton.TabIndex = 1;
+            this.updateButton.UseVisualStyleBackColor = true;
+            this.updateButton.Visible = false;
+            this.updateButton.Click += new System.EventHandler(this.updateButton_Click);
+            // 
             // timer1
             // 
             this.timer1.Enabled = true;
@@ -286,6 +298,7 @@ namespace DFR_UI
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(533, 333);
+            this.Controls.Add(this.updateButton);
             this.Controls.Add(this.tableLayoutPanel1);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
@@ -322,6 +335,7 @@ namespace DFR_UI
         private System.Windows.Forms.CheckBox forceFixed;
         private System.Windows.Forms.Button recordToggle;
         private System.Windows.Forms.Label frameTimeLabel;
+        private System.Windows.Forms.Button updateButton;
         private System.Windows.Forms.CheckBox invertYAxis;
     }
 }

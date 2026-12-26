@@ -88,6 +88,22 @@ namespace DFR_UI
 
             ShowButtons(false);
             UpdateOpenXrLayerToggle();
+            CheckUpdate();
+        }
+
+        async void CheckUpdate()
+        {
+            var version = await UpdateCheck.GetNewerVersionAsync(Assembly.GetExecutingAssembly().GetName().Version);
+            if (version != null)
+            {
+                updateButton.Text = "Update to " + version;
+                updateButton.Visible = true;
+            }
+        }
+
+        private void updateButton_Click(object sender, EventArgs e)
+        {
+            Process.Start(UpdateCheck.LatestReleaseUrl);
         }
 
         void SetEnabled(bool enabled)
