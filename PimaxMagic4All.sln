@@ -19,6 +19,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 		LICENSE = LICENSE
 		PvrEmu.wprp = PvrEmu.wprp
 		README.md = README.md
+		Sign-Release.ps1 = Sign-Release.ps1
 		THIRD_PARTY = THIRD_PARTY
 		version.targets = version.targets
 	EndProjectSection
@@ -49,6 +50,8 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "SampleShared_win32", "external\OpenXR-MixedReality\shared\SampleShared\SampleShared_win32.vcxproj", "{269C12FA-E68D-470B-A734-4701034306BD}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Framework", "Framework", "{FA60B3F2-70C6-4989-8C8C-37B1079E1231}"
+EndProject
+Project("{54435603-DBB4-11D2-8724-00A0C9A8B90C}") = "installer", "installer\installer.vdproj", "{0806B922-0B26-46F3-AE95-86744DE53462}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -124,6 +127,11 @@ Global
 		{269C12FA-E68D-470B-A734-4701034306BD}.Debug|x86.Build.0 = Debug|Win32
 		{269C12FA-E68D-470B-A734-4701034306BD}.Release|x64.ActiveCfg = Release|x64
 		{269C12FA-E68D-470B-A734-4701034306BD}.Release|x86.ActiveCfg = Release|Win32
+		{0806B922-0B26-46F3-AE95-86744DE53462}.Debug|x64.ActiveCfg = Debug
+		{0806B922-0B26-46F3-AE95-86744DE53462}.Debug|x86.ActiveCfg = Debug
+		{0806B922-0B26-46F3-AE95-86744DE53462}.Release|x64.ActiveCfg = Release
+		{0806B922-0B26-46F3-AE95-86744DE53462}.Release|x64.Build.0 = Release
+		{0806B922-0B26-46F3-AE95-86744DE53462}.Release|x86.ActiveCfg = Release
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

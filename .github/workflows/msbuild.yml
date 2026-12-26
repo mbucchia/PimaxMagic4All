@@ -45,30 +45,19 @@ jobs:
         & $DisableOutOfProcBuild
         Pop-Location
         
-        # Finally, we may build the project. The x86 build copies its binaries into the x64 output folder.
+        # Finally, we may build the project. The x86 build copies its binaries into the x64 output folder, and the
+        # installer (built with x64) packages them too, so build those first.
         devenv.com ${{env.SOLUTION_FILE_PATH}} /Build "${{env.BUILD_CONFIGURATION}}|x86"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         devenv.com ${{env.SOLUTION_FILE_PATH}} /Build "${{env.BUILD_CONFIGURATION}}|x64"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-        copy PvrEmu.wprp bin\x64\Release\
-        copy README.md bin\x64\Release\
-        copy THIRD_PARTY bin\x64\Release\
+        # The installer is signed offline (see Sign-Release.ps1).
+        Rename-Item installer/Output/PimaxMagic4All.msi PimaxMagic4All-unsigned.msi
 
     - name: Publish
       uses: actions/upload-artifact@v4
       with:
-        name: PimaxMagic4All
+        name: Setup
         path: |
-          bin/x64/Release/DFR-UI.exe
-          bin/x64/Release/DFR-UI.exe.config
-          bin/x64/Release/openvr_api.dll
-          bin/x64/Release/libpvrclient64.dll
-          bin/x64/Release/libpvrclient32.dll
-          bin/x64/Release/Magic4All.json
-          bin/x64/Release/Magic4All-32.json
-          bin/x64/Release/VarjoLib.dll
-          bin/x64/Release/VarjoLib32.dll
-          bin/x64/Release/PvrEmu.wprp
-          bin/x64/Release/README.md
-          bin/x64/Release/THIRD_PARTY
-          bin/x64/Release/LibMagicD3D1164.dll
-          bin/x64/Release/LibMagicD3D1132.dll
+          installer/Output/PimaxMagic4All-unsigned.msi
