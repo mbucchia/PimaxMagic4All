@@ -56,6 +56,8 @@ namespace util {
         void stop() {
             m_context->End(m_timeStampEnd.get());
             m_context->End(m_timeStampDis.get());
+            // Otherwise the GPU might only see the end timestamp during the next frame.
+            m_context->Flush();
             m_valid = true;
         }
 

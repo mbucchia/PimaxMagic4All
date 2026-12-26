@@ -20,6 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Collections.Generic;
 using System.Diagnostics;
 
 namespace DFR_UI
@@ -35,7 +36,7 @@ namespace DFR_UI
         public uint GpuFrameTimeSamples;
     }
 
-    // Averages over the interval between two consecutive snapshots.
+    // Averages over the last few seconds.
     struct PerformanceAverages
     {
         public float? FrameRate;
@@ -43,38 +44,64 @@ namespace DFR_UI
         public float? GpuFrameTime; // ms
     }
 
-    // Derives averages from cumulative statistics sampled periodically.
+    // Derives averages from cumulative statistics sampled periodically. The averages are over a sliding window of a few
+    // seconds rather than since the previous snapshot.
     class PerformanceCounter
     {
-        readonly Stopwatch Clock = Stopwatch.StartNew();
-        PerformanceSnapshot? Last;
-        double LastTime;
+        readonly double WindowSeconds;
 
-        // Returns the averages since the previous snapshot. Nothing is available on the first snapshot (or after a
-        // reset or a change of application), and frame times are only available if frames were measured since.
+        struct Sample
+        {
+            public double Time;
+            public PerformanceSnapshot Snapshot;
+        }
+
+        readonly Stopwatch Clock = Stopwatch.StartNew();
+        readonly List<Sample> Samples = new List<Sample>();
+
+        public PerformanceCounter(double windowSeconds = 3.0)
+        {
+            WindowSeconds = windowSeconds;
+        }
+
+        // Returns the averages over the window. Nothing is available on the first snapshot (or after a reset or a change
+        // of application), and frame times are only available if frames were measured during the window.
         public PerformanceAverages Update(PerformanceSnapshot snapshot)
         {
             var now = Clock.Elapsed.TotalSeconds;
-            var averages = new PerformanceAverages();
-            if (Last.HasValue && Last.Value.ProcessId == snapshot.ProcessId && now > LastTime &&
-                snapshot.FramesSubmitted >= Last.Value.FramesSubmitted)
+            if (Samples.Count > 0)
             {
-                var last = Last.Value;
-                averages.FrameRate = (float)((snapshot.FramesSubmitted - last.FramesSubmitted) / (now - LastTime));
-                averages.CpuFrameTime = Average(snapshot.CpuFrameTimeSumMs - last.CpuFrameTimeSumMs,
-                                                (long)snapshot.CpuFrameTimeSamples - last.CpuFrameTimeSamples);
-                averages.GpuFrameTime = Average(snapshot.GpuFrameTimeSumMs - last.GpuFrameTimeSumMs,
-                                                (long)snapshot.GpuFrameTimeSamples - last.GpuFrameTimeSamples);
+                var newest = Samples[Samples.Count - 1].Snapshot;
+                if (newest.ProcessId != snapshot.ProcessId || snapshot.FramesSubmitted < newest.FramesSubmitted)
+                {
+                    Samples.Clear();
+                }
+            }
+            Samples.Add(new Sample { Time = now, Snapshot = snapshot });
+
+            // Keep the oldest sample that still covers the whole window.
+            while (Samples.Count > 2 && now - Samples[1].Time >= WindowSeconds)
+            {
+                Samples.RemoveAt(0);
             }
 
-            Last = snapshot;
-            LastTime = now;
+            var averages = new PerformanceAverages();
+            var first = Samples[0];
+            if (Samples.Count >= 2 && now > first.Time)
+            {
+                var oldest = first.Snapshot;
+                averages.FrameRate = (float)((snapshot.FramesSubmitted - oldest.FramesSubmitted) / (now - first.Time));
+                averages.CpuFrameTime = Average(snapshot.CpuFrameTimeSumMs - oldest.CpuFrameTimeSumMs,
+                                                (long)snapshot.CpuFrameTimeSamples - oldest.CpuFrameTimeSamples);
+                averages.GpuFrameTime = Average(snapshot.GpuFrameTimeSumMs - oldest.GpuFrameTimeSumMs,
+                                                (long)snapshot.GpuFrameTimeSamples - oldest.GpuFrameTimeSamples);
+            }
             return averages;
         }
 
         public void Reset()
         {
-            Last = null;
+            Samples.Clear();
         }
 
         static float? Average(double sum, long samples)

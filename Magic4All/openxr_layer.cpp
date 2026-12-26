@@ -94,7 +94,7 @@ namespace {
         uint32_t processId; // Written last, 0 while not valid.
         char applicationName[XR_MAX_APPLICATION_NAME_SIZE];
 
-        // Cumulative statistics: DFR-UI averages over its refresh interval from the difference between two reads.
+        // Cumulative statistics: DFR-UI computes averages from the difference between two reads.
         // Each sum is updated before its sample count, and the 64-bit sums are naturally aligned for atomic access.
         uint64_t cpuFrameTimeSumUs; // Between xrBeginFrame() and xrEndFrame().
         uint64_t gpuFrameTimeSumUs;
@@ -196,9 +196,8 @@ namespace {
                     m_session = *session;
                     m_d3d11Device = reinterpret_cast<const XrGraphicsBindingD3D11KHR*>(entry)->device;
 
-                    for (uint32_t i = 0; i < k_NumGpuTimers; i++) {
-                        m_gpuTimers[i] = D3D11GpuTimer::Create(m_d3d11Device);
-                    }
+                    // The timers are only created once DFR-UI is running.
+                    m_needCreateGpuTimers = true;
                     m_currentGpuTimer = 0;
                     m_isGpuTimerRunning = false;
 
@@ -233,6 +232,7 @@ namespace {
                     for (uint32_t i = 0; i < k_NumGpuTimers; i++) {
                         m_gpuTimers[i].reset();
                     }
+                    m_needCreateGpuTimers = false;
                     m_isGpuTimerRunning = false;
                     m_frameBeginTime.reset();
                     m_isStereoSession = false;
@@ -341,7 +341,7 @@ namespace {
             if (XR_SUCCEEDED(result)) {
                 std::unique_lock lock(m_mutex);
 
-                if (isSessionSupported(session) && m_submitEyeTextures) {
+                if (session == m_session && m_isDfrUiRunning) {
                     // The application renders between xrBeginFrame() and xrEndFrame(). We do not measure from
                     // xrWaitFrame(): pipelined applications (e.g. Unreal, XrSceneLib) call it from another thread, ahead
                     // of rendering, which would measure their pipeline latency instead. A frame that was never ended
@@ -362,7 +362,7 @@ namespace {
 
             const auto now = std::chrono::steady_clock::now();
             std::unique_lock lock(m_mutex);
-            if (isSessionSupported(session)) {
+            if (session == m_session) {
                 // See xrBeginFrame().
                 if (m_frameBeginTime) {
                     const auto cpuFrameTimeUs =
@@ -378,6 +378,9 @@ namespace {
                     m_currentGpuTimer = (m_currentGpuTimer + 1) % k_NumGpuTimers;
                 }
 
+                updateDfrUiRunning();
+            }
+            if (isSessionSupported(session)) {
                 tryLoadLibMagic();
 
                 // Hand the eye textures of the first projection layer to LibMagic.
@@ -642,19 +645,18 @@ namespace {
       private:
         OpenXrLayer() = default;
 
+        // Called with m_mutex held.
+        void updateDfrUiRunning() {
+            const ULONGLONG now = GetTickCount64();
+            if (now - m_lastDfrUiCheck >= k_DfrUiCheckIntervalMs) {
+                m_lastDfrUiCheck = now;
+                m_isDfrUiRunning = IsDfrUiRunning();
+            }
+        }
+
         // Loads LibMagic in OpenXR mode once DFR-UI is running. Called with m_mutex held.
         void tryLoadLibMagic() {
-            if (m_libMagicLoadAttempted) {
-                return;
-            }
-
-            const ULONGLONG now = GetTickCount64();
-            if (now - m_lastDfrUiCheck < k_DfrUiCheckIntervalMs) {
-                return;
-            }
-            m_lastDfrUiCheck = now;
-
-            if (!IsDfrUiRunning()) {
+            if (m_libMagicLoadAttempted || !m_isDfrUiRunning) {
                 return;
             }
 
@@ -940,8 +942,27 @@ namespace {
             InterlockedIncrement(reinterpret_cast<volatile LONG*>(&samples));
         }
 
+        void createGpuTimers() {
+            for (auto& timer : m_gpuTimers) {
+                timer = D3D11GpuTimer::Create(m_d3d11Device);
+            }
+
+            // We need all of them.
+            if (std::any_of(std::begin(m_gpuTimers), std::end(m_gpuTimers), [](const auto& timer) { return !timer; })) {
+                for (auto& timer : m_gpuTimers) {
+                    timer.reset();
+                }
+                Log("Failed to create the GPU timers, GPU frame times will not be available\n");
+            }
+        }
+
         // Collects the oldest GPU timer and reuses it for the frame starting now.
         void startGpuTimer() {
+            if (m_needCreateGpuTimers) {
+                m_needCreateGpuTimers = false;
+                createGpuTimers();
+            }
+
             if (!m_gpuTimers[0]) {
                 return;
             }
@@ -1022,6 +1043,7 @@ namespace {
 
         // Application GPU frame time.
         std::unique_ptr<D3D11GpuTimer> m_gpuTimers[k_NumGpuTimers];
+        bool m_needCreateGpuTimers = false;
         uint32_t m_currentGpuTimer = 0;
         bool m_isGpuTimerRunning = false;
 
@@ -1033,6 +1055,7 @@ namespace {
         HMODULE m_libMagic = nullptr;
         PFN_submitEyeTextures m_submitEyeTextures = nullptr;
         ULONGLONG m_lastDfrUiCheck = 0;
+        bool m_isDfrUiRunning = false;
 
         wil::unique_handle m_applicationInfoMapping;
         wil::unique_mapview_ptr<SharedApplicationInfo> m_applicationInfo;
