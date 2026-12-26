@@ -82,7 +82,7 @@ namespace {
                                            const pvrFovPort fovs[2],
                                            bool originBottomLeft);
 
-    // IPC from DFR-UI -> API layer. Mainly used to gate injection.
+    // IPC from DFR-UI -> API layer. Gates everything that is not required earlier.
     constexpr wchar_t k_DfrUiMutexName[] = L"Local\\PimaxMagic4All-DFR-UI";
     constexpr ULONGLONG k_DfrUiCheckIntervalMs = 1000;
 
@@ -113,6 +113,19 @@ namespace {
         wil::unique_handle mutex;
         *mutex.put() = OpenMutexW(SYNCHRONIZE, FALSE, k_DfrUiMutexName);
         return !!mutex;
+    }
+
+    bool IsFoveatedRenderingRequested() {
+        DWORD mode = 0;
+        DWORD size = sizeof(mode);
+        return RegGetValueW(HKEY_CURRENT_USER,
+                            L"SOFTWARE\\FR-Utility",
+                            L"mode",
+                            RRF_SUBKEY_WOW6464KEY | RRF_RT_REG_DWORD,
+                            nullptr,
+                            &mode,
+                            &size) == ERROR_SUCCESS &&
+               mode != 0;
     }
 
     pvrFovPort ToPvrFovPort(const XrFovf& fov) {
@@ -201,9 +214,6 @@ namespace {
                     m_currentGpuTimer = 0;
                     m_isGpuTimerRunning = false;
 
-                    // Make sure LibMagic starts in OpenXR mode (no OpenVR hooks), however it ends up being loaded.
-                    SetEnvironmentVariableW(L"VR_TYPE", L"openxr");
-
                     Log("Session is D3D11\n");
 
                     m_isEyeGazeSupported = m_isEyeGazeExtensionEnabled && isEyeGazeInteractionSupported() &&
@@ -227,22 +237,8 @@ namespace {
             if (XR_SUCCEEDED(result)) {
                 std::unique_lock lock(m_mutex);
                 if (session == m_session) {
-                    m_session = XR_NULL_HANDLE;
-                    m_d3d11Device = nullptr;
-                    for (uint32_t i = 0; i < k_NumGpuTimers; i++) {
-                        m_gpuTimers[i].reset();
-                    }
-                    m_needCreateGpuTimers = false;
-                    m_isGpuTimerRunning = false;
-                    m_frameBeginTime.reset();
-                    m_isStereoSession = false;
-                    m_isEyeGazeSupported = false;
-                    m_eyeSpace = m_viewSpace = XR_NULL_HANDLE;
-                    {
-                        std::unique_lock eyeGazeLock(m_eyeGazeMutex);
-                        m_eyeGaze.reset();
-                    }
-                    // XrAction handles belong to the instance, so we don't touch anything here.
+                    // XrAction handles belong to the instance, so they are not reset here.
+                    resetSession();
                 }
             }
 
@@ -378,7 +374,7 @@ namespace {
                     m_currentGpuTimer = (m_currentGpuTimer + 1) % k_NumGpuTimers;
                 }
 
-                updateDfrUiRunning();
+                checkDfrUi();
             }
             if (isSessionSupported(session)) {
                 tryLoadLibMagic();
@@ -514,11 +510,10 @@ namespace {
                 return m_xrSyncActions(session, syncInfo);
             }
 
-            std::unique_lock lock(m_mutex);
-
             std::vector<XrActiveActionSet> activeActionSets;
             XrActionsSyncInfo chainSyncInfo = *syncInfo;
             // Inject our own actionset if needed.
+            std::unique_lock lock(m_mutex);
             if (isSessionSupported(session) && m_isEyeGazeSupported && m_submitEyeTextures) {
                 activeActionSets.assign(chainSyncInfo.activeActionSets,
                                         chainSyncInfo.activeActionSets + chainSyncInfo.countActiveActionSets);
@@ -528,8 +523,11 @@ namespace {
                 chainSyncInfo.countActiveActionSets = static_cast<uint32_t>(activeActionSets.size());
             }
 
+            lock.unlock();
+
             const XrResult result = m_xrSyncActions(session, &chainSyncInfo);
 
+            lock.lock();
             m_needSyncActions = false;
 
             return result;
@@ -550,6 +548,17 @@ namespace {
             }
 
             m_xrGetInstanceProcAddr = apiLayerInfo->nextInfo->nextGetInstanceProcAddr;
+
+            // LibMagic only supports D3D11. Leave the other applications alone.
+            const bool isD3D11Requested =
+                std::any_of(instanceCreateInfo->enabledExtensionNames,
+                            instanceCreateInfo->enabledExtensionNames + instanceCreateInfo->enabledExtensionCount,
+                            [](const char* name) {
+                                return std::string_view(name) == XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
+                            });
+            if (!isD3D11Requested) {
+                return createBypassedInstance(instanceCreateInfo, apiLayerInfo, instance);
+            }
 
             // Request the eye gaze interaction extension (if available), in order to do eye tracking.
             std::vector<const char*> enabledExtensionNames(instanceCreateInfo->enabledExtensionNames,
@@ -581,6 +590,7 @@ namespace {
             // Resolve the functions that we call, intercepted or not.
             std::unique_lock lock(m_mutex);
             m_instance = *instance;
+            m_isBypassed = false;
             m_isEyeGazeExtensionEnabled = isEyeGazeExtensionEnabled;
 #define RESOLVE_NEXT_FUNCTION(name)                                                                                    \
     if (XR_FAILED(m_xrGetInstanceProcAddr(*instance, #name, reinterpret_cast<PFN_xrVoidFunction*>(&m_##name)))) {      \
@@ -601,8 +611,15 @@ namespace {
             {
                 std::unique_lock lock(m_mutex);
                 unpublishApplication();
-                m_eyeGazeProfilePath = XR_NULL_PATH;
-                m_appEyeGazeBindings.clear();
+                if (instance == m_instance) {
+                    // This also destroys all the children of the instance.
+                    resetSession();
+                    m_eyeTrackerActionSet = XR_NULL_HANDLE;
+                    m_eyeGazeAction = XR_NULL_HANDLE;
+                    m_eyeGazeProfilePath = XR_NULL_PATH;
+                    m_appEyeGazeBindings.clear();
+                    m_instance = XR_NULL_HANDLE;
+                }
             }
             return m_xrDestroyInstance(instance);
         }
@@ -616,6 +633,8 @@ namespace {
                 // Intercept the calls shimmed by our layer.
                 if (apiName == "xrDestroyInstance") {
                     *function = reinterpret_cast<PFN_xrVoidFunction>(hook_xrDestroyInstance);
+                } else if (m_isBypassed && instance != m_instance) {
+                    // Do not intercept anything else.
                 } else if (apiName == "xrPollEvent") {
                     *function = reinterpret_cast<PFN_xrVoidFunction>(hook_xrPollEvent);
                 } else if (apiName == "xrCreateSession") {
@@ -645,24 +664,79 @@ namespace {
       private:
         OpenXrLayer() = default;
 
+        // We only publish the name of the application, so that DFR-UI does not mistake it for an OpenVR application
+        // (when using SteamVR) and inject LibMagic.
+        XrResult createBypassedInstance(const XrInstanceCreateInfo* instanceCreateInfo,
+                                        const XrApiLayerCreateInfo* apiLayerInfo,
+                                        XrInstance* instance) {
+            XrApiLayerCreateInfo chainApiLayerInfo = *apiLayerInfo;
+            chainApiLayerInfo.nextInfo = apiLayerInfo->nextInfo->next;
+            const XrResult result =
+                apiLayerInfo->nextInfo->nextCreateApiLayerInstance(instanceCreateInfo, &chainApiLayerInfo, instance);
+            if (XR_FAILED(result)) {
+                return result;
+            }
+
+            Log("Application does not request D3D11, bypassing the API layer\n");
+
+            std::unique_lock lock(m_mutex);
+            m_isBypassed = true;
+            if (XR_FAILED(m_xrGetInstanceProcAddr(
+                    *instance, "xrDestroyInstance", reinterpret_cast<PFN_xrVoidFunction*>(&m_xrDestroyInstance)))) {
+                m_xrDestroyInstance = nullptr;
+            }
+            publishApplication(instanceCreateInfo->applicationInfo.applicationName);
+            m_isOpenXrApplication = true;
+
+            return result;
+        }
+
         // Called with m_mutex held.
-        void updateDfrUiRunning() {
-            const ULONGLONG now = GetTickCount64();
-            if (now - m_lastDfrUiCheck >= k_DfrUiCheckIntervalMs) {
-                m_lastDfrUiCheck = now;
-                m_isDfrUiRunning = IsDfrUiRunning();
+        void resetSession() {
+            m_session = XR_NULL_HANDLE;
+            m_d3d11Device = nullptr;
+            for (uint32_t i = 0; i < k_NumGpuTimers; i++) {
+                m_gpuTimers[i].reset();
+            }
+            m_needCreateGpuTimers = false;
+            m_isGpuTimerRunning = false;
+            m_frameBeginTime.reset();
+            m_isStereoSession = false;
+            m_isEyeGazeSupported = false;
+            m_eyeSpace = m_viewSpace = XR_NULL_HANDLE;
+            {
+                std::unique_lock eyeGazeLock(m_eyeGazeMutex);
+                m_eyeGaze.reset();
             }
         }
 
-        // Loads LibMagic in OpenXR mode once DFR-UI is running. Called with m_mutex held.
+        // Called with m_mutex held.
+        void checkDfrUi() {
+            const ULONGLONG now = GetTickCount64();
+            if (now - m_lastDfrUiCheck < k_DfrUiCheckIntervalMs) {
+                return;
+            }
+            m_lastDfrUiCheck = now;
+
+            const bool wasDfrUiRunning = m_isDfrUiRunning;
+            m_isDfrUiRunning = IsDfrUiRunning();
+            if (m_isDfrUiRunning && !wasDfrUiRunning) {
+                // Make sure LibMagic starts in OpenXR mode (no OpenVR hooks), however it ends up being loaded.
+                SetEnvironmentVariableW(L"VR_TYPE", L"openxr");
+            }
+            m_canLoadLibMagic = m_isDfrUiRunning && !m_libMagicLoadAttempted && IsFoveatedRenderingRequested();
+        }
+
+        // Loads LibMagic in OpenXR mode once foveated rendering is turned on in DFR-UI. LibMagic cannot be unloaded, so
+        // it then stays for the lifetime of the application. Called with m_mutex held.
         void tryLoadLibMagic() {
-            if (m_libMagicLoadAttempted || !m_isDfrUiRunning) {
+            if (m_libMagicLoadAttempted || !m_canLoadLibMagic) {
                 return;
             }
 
             m_libMagicLoadAttempted = true;
             const auto libMagicPath = GetModuleDirectory() / k_LibMagicName;
-            Log(fmt::format("DFR-UI detected, loading {}\n", libMagicPath.string()));
+            Log(fmt::format("Foveated rendering requested, loading {}\n", libMagicPath.string()));
             m_libMagic = LoadLibraryW(libMagicPath.c_str());
             if (!m_libMagic) {
                 Log(fmt::format("Failed to load {}: {}\n", libMagicPath.string(), GetLastError()));
@@ -1034,6 +1108,9 @@ namespace {
 
         XrInstance m_instance = XR_NULL_HANDLE;
 
+        // Whether the last instance created is for an application that we cannot support.
+        bool m_isBypassed = false;
+
         // The XrSession we hooked.
         XrSession m_session = XR_NULL_HANDLE;
 
@@ -1056,6 +1133,7 @@ namespace {
         PFN_submitEyeTextures m_submitEyeTextures = nullptr;
         ULONGLONG m_lastDfrUiCheck = 0;
         bool m_isDfrUiRunning = false;
+        bool m_canLoadLibMagic = false;
 
         wil::unique_handle m_applicationInfoMapping;
         wil::unique_mapview_ptr<SharedApplicationInfo> m_applicationInfo;

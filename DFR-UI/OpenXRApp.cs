@@ -52,7 +52,7 @@ namespace DFR_UI
         {
             public uint ProcessId;
             public string ApplicationName;
-            public PerformanceSnapshot Performance;
+            public PerformanceSnapshot? Performance; // null if our API layer does not see the frames (not D3D11).
         }
 
         // Returns the running OpenXR application, or null. The mapping is opened and closed on every call, so that it
@@ -99,7 +99,7 @@ namespace DFR_UI
                     {
                         ProcessId = processId,
                         ApplicationName = Encoding.UTF8.GetString(name, 0, length >= 0 ? length : name.Length),
-                        Performance = performance
+                        Performance = performance.FramesSubmitted > 0 ? performance : (PerformanceSnapshot?)null
                     };
                 }
             }
