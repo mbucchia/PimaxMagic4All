@@ -86,6 +86,9 @@ namespace {
     constexpr wchar_t k_DfrUiMutexName[] = L"Local\\PimaxMagic4All-DFR-UI";
     constexpr ULONGLONG k_DfrUiCheckIntervalMs = 1000;
 
+    // Quad-Views-Foveated holds this event for as long as the session uses quad views. Followed by the process ID.
+    constexpr wchar_t k_QuadViewsInUseEventPrefix[] = L"Local\\Quad-Views-Foveated-InUse-";
+
     // IPC from API layer -> DFR-UI. Used to communicate current running application.
     constexpr wchar_t k_ApplicationInfoMappingName[] = L"Local\\PimaxMagic4All-OpenXR-App";
     constexpr uint32_t k_ApplicationInfoVersion = 1;
@@ -101,7 +104,7 @@ namespace {
         uint32_t cpuFrameTimeSamples;
         uint32_t gpuFrameTimeSamples;
         uint32_t framesSubmitted;
-        uint32_t reserved;
+        uint32_t isQuadViews;
     };
     static_assert(offsetof(SharedApplicationInfo, cpuFrameTimeSumUs) == 8 + XR_MAX_APPLICATION_NAME_SIZE);
     static_assert(sizeof(SharedApplicationInfo) == 8 + XR_MAX_APPLICATION_NAME_SIZE + 32);
@@ -113,6 +116,13 @@ namespace {
         wil::unique_handle mutex;
         *mutex.put() = OpenMutexW(SYNCHRONIZE, FALSE, k_DfrUiMutexName);
         return !!mutex;
+    }
+
+    bool IsQuadViewsSignaled() {
+        const std::wstring name = k_QuadViewsInUseEventPrefix + std::to_wstring(GetCurrentProcessId());
+        wil::unique_handle event;
+        *event.put() = OpenEventW(SYNCHRONIZE, FALSE, name.c_str());
+        return !!event;
     }
 
     bool IsFoveatedRenderingRequested() {
@@ -149,9 +159,8 @@ namespace {
                                              XrSession* session);
     XrResult XRAPI_CALL hook_xrDestroySession(XrSession session);
     XrResult XRAPI_CALL hook_xrBeginSession(XrSession session, const XrSessionBeginInfo* beginInfo);
-    XrResult XRAPI_CALL
-    hook_xrSuggestInteractionProfileBindings(XrInstance instance,
-                                             const XrInteractionProfileSuggestedBinding* suggestedBindings);
+    XrResult XRAPI_CALL hook_xrSuggestInteractionProfileBindings(
+        XrInstance instance, const XrInteractionProfileSuggestedBinding* suggestedBindings);
     XrResult XRAPI_CALL hook_xrAttachSessionActionSets(XrSession session,
                                                        const XrSessionActionSetsAttachInfo* attachInfo);
     XrResult XRAPI_CALL hook_xrSyncActions(XrSession session, const XrActionsSyncInfo* syncInfo);
@@ -181,6 +190,10 @@ namespace {
 
         bool isOpenXrApplication() const override {
             return m_isOpenXrApplication.load();
+        }
+
+        bool isFoveatedRenderingBlocked() const override {
+            return m_isFoveatedRenderingBlocked.load();
         }
 
         bool isEyeGazeSupported() const override {
@@ -261,6 +274,12 @@ namespace {
                                         xr::ToCString(beginInfo->primaryViewConfigurationType)));
                     }
 
+                    m_isQuadViewsSession =
+                        beginInfo->primaryViewConfigurationType == XR_VIEW_CONFIGURATION_TYPE_PRIMARY_QUAD_VARJO;
+                    m_isQuadViewsSignaled = false;
+                    // Check again on the first frame.
+                    m_lastDfrUiCheck = 0;
+
                     m_framesElapsed = 0;
                 }
                 TraceLoggingWriteTagged(
@@ -339,9 +358,9 @@ namespace {
 
                 if (session == m_session && m_isDfrUiRunning) {
                     // The application renders between xrBeginFrame() and xrEndFrame(). We do not measure from
-                    // xrWaitFrame(): pipelined applications (e.g. Unreal, XrSceneLib) call it from another thread, ahead
-                    // of rendering, which would measure their pipeline latency instead. A frame that was never ended
-                    // (XR_FRAME_DISCARDED) is simply restarted here.
+                    // xrWaitFrame(): pipelined applications (e.g. Unreal, XrSceneLib) call it from another thread,
+                    // ahead of rendering, which would measure their pipeline latency instead. A frame that was never
+                    // ended (XR_FRAME_DISCARDED) is simply restarted here.
                     m_frameBeginTime = std::chrono::steady_clock::now();
 
                     startGpuTimer();
@@ -375,20 +394,36 @@ namespace {
                 }
 
                 checkDfrUi();
-            }
-            if (isSessionSupported(session)) {
-                tryLoadLibMagic();
+
+                const XrCompositionLayerProjection* projection = nullptr;
+                for (uint32_t i = 0; frameEndInfo && i < frameEndInfo->layerCount; i++) {
+                    if (frameEndInfo->layers[i] &&
+                        frameEndInfo->layers[i]->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
+                        projection = reinterpret_cast<const XrCompositionLayerProjection*>(frameEndInfo->layers[i]);
+                        break;
+                    }
+                }
+
+                // Some applications (e.g. Unity) begin the session with stereo even though they then use quad views.
+                if (projection && projection->viewCount > xr::StereoView::Count) {
+                    m_isQuadViewsSession = true;
+                }
+                updateQuadViews();
+
+                if (projection && isSessionSupported(session)) {
+                    tryLoadLibMagic();
+                }
+
+                // LibMagic only reads its configuration upon submission: when blocked, it needs one more to turn itself
+                // off.
+                m_isFoveatedRenderingBlocked = !isSessionSupported(session);
+                if (!m_isFoveatedRenderingBlocked) {
+                    m_needSubmit = true;
+                }
 
                 // Hand the eye textures of the first projection layer to LibMagic.
-                const XrCompositionLayerProjection* projection = nullptr;
-                if (m_submitEyeTextures && frameEndInfo && m_xrEnumerateSwapchainImages) {
-                    for (uint32_t i = 0; i < frameEndInfo->layerCount; i++) {
-                        if (frameEndInfo->layers[i] &&
-                            frameEndInfo->layers[i]->type == XR_TYPE_COMPOSITION_LAYER_PROJECTION) {
-                            projection = reinterpret_cast<const XrCompositionLayerProjection*>(frameEndInfo->layers[i]);
-                            break;
-                        }
-                    }
+                if (!m_submitEyeTextures || !m_needSubmit || !m_xrEnumerateSwapchainImages) {
+                    projection = nullptr;
                 }
 
                 if (projection && projection->viewCount >= xr::StereoView::Count) {
@@ -454,6 +489,7 @@ namespace {
                                             viewports,
                                             fovs,
                                             false /* originBottomLeft */);
+                        m_needSubmit = !m_isFoveatedRenderingBlocked;
                     }
                 }
             }
@@ -550,12 +586,10 @@ namespace {
             m_xrGetInstanceProcAddr = apiLayerInfo->nextInfo->nextGetInstanceProcAddr;
 
             // LibMagic only supports D3D11. Leave the other applications alone.
-            const bool isD3D11Requested =
-                std::any_of(instanceCreateInfo->enabledExtensionNames,
-                            instanceCreateInfo->enabledExtensionNames + instanceCreateInfo->enabledExtensionCount,
-                            [](const char* name) {
-                                return std::string_view(name) == XR_KHR_D3D11_ENABLE_EXTENSION_NAME;
-                            });
+            const bool isD3D11Requested = std::any_of(
+                instanceCreateInfo->enabledExtensionNames,
+                instanceCreateInfo->enabledExtensionNames + instanceCreateInfo->enabledExtensionCount,
+                [](const char* name) { return std::string_view(name) == XR_KHR_D3D11_ENABLE_EXTENSION_NAME; });
             if (!isD3D11Requested) {
                 return createBypassedInstance(instanceCreateInfo, apiLayerInfo, instance);
             }
@@ -702,6 +736,8 @@ namespace {
             m_isGpuTimerRunning = false;
             m_frameBeginTime.reset();
             m_isStereoSession = false;
+            m_isQuadViewsSession = m_isQuadViewsSignaled = false;
+            updateQuadViews();
             m_isEyeGazeSupported = false;
             m_eyeSpace = m_viewSpace = XR_NULL_HANDLE;
             {
@@ -724,13 +760,37 @@ namespace {
                 // Make sure LibMagic starts in OpenXR mode (no OpenVR hooks), however it ends up being loaded.
                 SetEnvironmentVariableW(L"VR_TYPE", L"openxr");
             }
+            if (m_isDfrUiRunning || m_submitEyeTextures) {
+                m_isQuadViewsSignaled = IsQuadViewsSignaled();
+            }
             m_canLoadLibMagic = m_isDfrUiRunning && !m_libMagicLoadAttempted && IsFoveatedRenderingRequested();
+        }
+
+        void updateQuadViews() {
+            // Quad views already implement foveated rendering, turn our own VRS foveated rendering off!
+            const bool isQuadViews = m_isQuadViewsSession || m_isQuadViewsSignaled;
+            if (isQuadViews != m_isQuadViews) {
+                m_isQuadViews = isQuadViews;
+                if (isQuadViews) {
+                    Log("Session is using quad views, our foveated rendering is off\n");
+                }
+                if (m_applicationInfo && m_applicationInfo->processId == GetCurrentProcessId()) {
+                    InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->isQuadViews), isQuadViews);
+                }
+            }
         }
 
         // Loads LibMagic in OpenXR mode once foveated rendering is turned on in DFR-UI. LibMagic cannot be unloaded, so
         // it then stays for the lifetime of the application. Called with m_mutex held.
         void tryLoadLibMagic() {
             if (m_libMagicLoadAttempted || !m_canLoadLibMagic) {
+                return;
+            }
+
+            // The signal can be more recent than our last check.
+            m_isQuadViewsSignaled = IsQuadViewsSignaled();
+            updateQuadViews();
+            if (m_isQuadViews) {
                 return;
             }
 
@@ -1001,6 +1061,7 @@ namespace {
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->cpuFrameTimeSamples), 0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->gpuFrameTimeSamples), 0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->framesSubmitted), 0);
+            InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->isQuadViews), 0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->processId),
                                 static_cast<LONG>(GetCurrentProcessId()));
         }
@@ -1094,7 +1155,7 @@ namespace {
         }
 
         bool isSessionSupported(XrSession session) {
-            return session == m_session && m_isStereoSession;
+            return session == m_session && m_isStereoSession && !m_isQuadViews;
         }
 
         std::mutex m_mutex;
@@ -1118,6 +1179,11 @@ namespace {
         ID3D11Device* m_d3d11Device = nullptr;
         bool m_isStereoSession = false;
 
+        // Whether the application itself uses quad views or Quad-Views-Foveated is detected.
+        bool m_isQuadViewsSession = false;
+        bool m_isQuadViewsSignaled = false;
+        bool m_isQuadViews = false;
+
         // Application GPU frame time.
         std::unique_ptr<D3D11GpuTimer> m_gpuTimers[k_NumGpuTimers];
         bool m_needCreateGpuTimers = false;
@@ -1134,6 +1200,8 @@ namespace {
         ULONGLONG m_lastDfrUiCheck = 0;
         bool m_isDfrUiRunning = false;
         bool m_canLoadLibMagic = false;
+        bool m_needSubmit = false;
+        std::atomic<bool> m_isFoveatedRenderingBlocked = false;
 
         wil::unique_handle m_applicationInfoMapping;
         wil::unique_mapview_ptr<SharedApplicationInfo> m_applicationInfo;
@@ -1235,9 +1303,8 @@ namespace {
         return OpenXrLayer::Get().xrBeginSession(session, beginInfo);
     }
 
-    XrResult XRAPI_CALL
-    hook_xrSuggestInteractionProfileBindings(XrInstance instance,
-                                             const XrInteractionProfileSuggestedBinding* suggestedBindings) {
+    XrResult XRAPI_CALL hook_xrSuggestInteractionProfileBindings(
+        XrInstance instance, const XrInteractionProfileSuggestedBinding* suggestedBindings) {
         return OpenXrLayer::Get().xrSuggestInteractionProfileBindings(instance, suggestedBindings);
     }
 

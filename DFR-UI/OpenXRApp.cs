@@ -37,7 +37,7 @@ namespace DFR_UI
 
         // Layout: uint32 version, uint32 processId (0 while not valid), char applicationName[128] (UTF-8), then
         // cumulative statistics: uint64 cpuFrameTimeSumUs, uint64 gpuFrameTimeSumUs, uint32 cpuFrameTimeSamples,
-        // uint32 gpuFrameTimeSamples, uint32 framesSubmitted, uint32 reserved.
+        // uint32 gpuFrameTimeSamples, uint32 framesSubmitted, uint32 isQuadViews.
         const long VersionOffset = 0;
         const long ProcessIdOffset = 4;
         const long ApplicationNameOffset = 8;
@@ -46,12 +46,14 @@ namespace DFR_UI
         const long CpuFrameTimeSamplesOffset = GpuFrameTimeSumOffset + 8;
         const long GpuFrameTimeSamplesOffset = CpuFrameTimeSamplesOffset + 4;
         const long FramesSubmittedOffset = GpuFrameTimeSamplesOffset + 4;
-        const long Size = FramesSubmittedOffset + 8;
+        const long IsQuadViewsOffset = FramesSubmittedOffset + 4;
+        const long Size = IsQuadViewsOffset + 4;
 
         public class Info
         {
             public uint ProcessId;
             public string ApplicationName;
+            public bool IsQuadViews;
             public PerformanceSnapshot? Performance; // null if our API layer does not see the frames (not D3D11).
         }
 
@@ -99,6 +101,7 @@ namespace DFR_UI
                     {
                         ProcessId = processId,
                         ApplicationName = Encoding.UTF8.GetString(name, 0, length >= 0 ? length : name.Length),
+                        IsQuadViews = view.ReadUInt32(IsQuadViewsOffset) != 0,
                         Performance = performance.FramesSubmitted > 0 ? performance : (PerformanceSnapshot?)null
                     };
                 }

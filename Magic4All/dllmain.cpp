@@ -330,7 +330,7 @@ namespace {
 #endif
 
         static uint32_t oldMode = -1;
-        const uint32_t currentMode = mode.load();
+        const uint32_t currentMode = openxr_layer::GetInstance().isFoveatedRenderingBlocked() ? 0 : mode.load();
         if (oldMode != currentMode) {
             if (!currentMode) {
                 Log("Disabling foveation\n");

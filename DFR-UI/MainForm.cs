@@ -138,6 +138,10 @@ namespace DFR_UI
             if (openXrApp != null)
             {
                 appLabel.Text = "Current application: " + openXrApp.ApplicationName + " (" + openXrApp.ProcessId + ", OpenXR)";
+                if (openXrApp.IsQuadViews)
+                {
+                    appLabel.Text += "\nUsing quad views: our Foveated Rendering is off.";
+                }
                 SetEnabled(true);
                 ShowButtons(false);
                 AttachedApplication = openXrApp.ProcessId;
