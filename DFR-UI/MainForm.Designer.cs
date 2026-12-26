@@ -46,6 +46,7 @@ namespace DFR_UI
             this.frDebug = new System.Windows.Forms.RadioButton();
             this.invertYAxis = new System.Windows.Forms.CheckBox();
             this.forceFixed = new System.Windows.Forms.CheckBox();
+            this.recordToggle = new System.Windows.Forms.Button();
             this.frameTimeLabel = new System.Windows.Forms.Label();
             this.timer1 = new System.Windows.Forms.Timer(this.components);
             this.tableLayoutPanel1.SuspendLayout();
@@ -135,6 +136,7 @@ namespace DFR_UI
             this.flowLayoutPanel2.Controls.Add(this.frDebug);
             this.flowLayoutPanel2.Controls.Add(this.invertYAxis);
             this.flowLayoutPanel2.Controls.Add(this.forceFixed);
+            this.flowLayoutPanel2.Controls.Add(this.recordToggle);
             this.flowLayoutPanel2.Controls.Add(this.frameTimeLabel);
             this.flowLayoutPanel2.Dock = System.Windows.Forms.DockStyle.Fill;
             this.flowLayoutPanel2.Location = new System.Drawing.Point(2, 52);
@@ -251,15 +253,27 @@ namespace DFR_UI
             this.forceFixed.UseVisualStyleBackColor = true;
             this.forceFixed.CheckedChanged += new System.EventHandler(this.forceFixed_CheckedChanged);
             // 
+            // recordToggle
+            // 
+            this.recordToggle.Enabled = false;
+            this.recordToggle.Location = new System.Drawing.Point(10, 108);
+            this.recordToggle.Margin = new System.Windows.Forms.Padding(10, 8, 3, 0);
+            this.recordToggle.Name = "recordToggle";
+            this.recordToggle.Size = new System.Drawing.Size(110, 26);
+            this.recordToggle.TabIndex = 8;
+            this.recordToggle.Text = "Record to CSV...";
+            this.recordToggle.UseVisualStyleBackColor = true;
+            this.recordToggle.Click += new System.EventHandler(this.recordToggle_Click);
+            // 
             // frameTimeLabel
             // 
             this.frameTimeLabel.AutoSize = true;
             this.flowLayoutPanel2.SetFlowBreak(this.frameTimeLabel, true);
-            this.frameTimeLabel.Location = new System.Drawing.Point(10, 108);
-            this.frameTimeLabel.Margin = new System.Windows.Forms.Padding(10, 8, 3, 0);
+            this.frameTimeLabel.Location = new System.Drawing.Point(129, 108);
+            this.frameTimeLabel.Margin = new System.Windows.Forms.Padding(6, 8, 3, 0);
             this.frameTimeLabel.Name = "frameTimeLabel";
             this.frameTimeLabel.Size = new System.Drawing.Size(0, 13);
-            this.frameTimeLabel.TabIndex = 8;
+            this.frameTimeLabel.TabIndex = 9;
             // 
             // timer1
             // 
@@ -306,6 +320,7 @@ namespace DFR_UI
         private System.Windows.Forms.TextBox log;
         private System.Windows.Forms.Timer timer1;
         private System.Windows.Forms.CheckBox forceFixed;
+        private System.Windows.Forms.Button recordToggle;
         private System.Windows.Forms.Label frameTimeLabel;
         private System.Windows.Forms.CheckBox invertYAxis;
     }

@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Data;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -25,6 +26,7 @@ namespace DFR_UI
         string[] DllsToInject32;
         uint AttachedApplication = 0;
         readonly PerformanceCounter Performance = new PerformanceCounter();
+        PerformanceRecorder Recorder;
         Microsoft.Win32.RegistryKey SettingsKey;
 
         private void MainForm_Load(object sender, EventArgs e)
@@ -126,7 +128,8 @@ namespace DFR_UI
             }
 
             // Otherwise, the current SteamVR scene application. SteamVR is not required, so it not running is not an error.
-            var steamVrApp = SteamVRApp.GetCurrent();
+            // Looking for SteamVR is slow when it is not running, so skip it when we do not need it.
+            var steamVrApp = openXrApp == null ? SteamVRApp.GetCurrent() : null;
             if (openXrApp != null)
             {
                 // Already handled above.
@@ -212,6 +215,127 @@ namespace DFR_UI
             {
                 frameTimeLabel.Text = "";
             }
+
+            RefreshRecording(openXrApp?.ProcessId ?? steamVrApp?.ProcessId, snapshot);
+        }
+
+        private void recordToggle_Click(object sender, EventArgs e)
+        {
+            if (Recorder != null)
+            {
+                StopRecording();
+                return;
+            }
+
+            var before = GetPerformance();
+            if (!before.HasValue)
+            {
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog
+            {
+                DefaultExt = "csv",
+                FileName = GetProcessName(before.Value.ProcessId) + DateTime.Now.ToString(" yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture),
+                Filter = "CSV (*.csv)|*.csv",
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                // The application can exit while the dialog is open.
+                var current = GetPerformance();
+                if (current?.ProcessId != before.Value.ProcessId)
+                {
+                    return;
+                }
+
+                try
+                {
+                    Recorder = new PerformanceRecorder(dialog.FileName, current.Value);
+                    recordToggle.Text = "Stop Recording";
+
+                    // The first line must cover a full interval.
+                    timer1.Stop();
+                    timer1.Start();
+                }
+                catch (Exception exc) when (exc is IOException || exc is UnauthorizedAccessException)
+                {
+                    ShowRecordingError(exc);
+                }
+            }
+        }
+
+        static PerformanceSnapshot? GetPerformance()
+        {
+            var openXrApp = OpenXRApp.GetCurrent();
+            if (openXrApp != null)
+            {
+                return openXrApp.Performance;
+            }
+
+            var steamVrApp = SteamVRApp.GetCurrent();
+            if (steamVrApp != null)
+            {
+                return SteamVRApp.GetApplicationPerformance(steamVrApp.ProcessId);
+            }
+            return null;
+        }
+
+        // The names reported by OpenXR and SteamVR can be empty, or not valid in a file name.
+        static string GetProcessName(uint processId)
+        {
+            try
+            {
+                using (var process = Process.GetProcessById((int)processId))
+                {
+                    return process.ProcessName;
+                }
+            }
+            catch (Exception exc) when (exc is ArgumentException || exc is InvalidOperationException)
+            {
+                // The process is gone.
+                return "Application";
+            }
+        }
+
+        void RefreshRecording(uint? processId, PerformanceSnapshot? snapshot)
+        {
+            if (Recorder != null && processId != Recorder.ProcessId)
+            {
+                StopRecording();
+            }
+            recordToggle.Enabled = Recorder != null || snapshot.HasValue;
+
+            // SteamVR may not have statistics at times: the next line then covers a longer interval.
+            if (Recorder == null || !snapshot.HasValue)
+            {
+                return;
+            }
+
+            try
+            {
+                Recorder.Update(snapshot.Value);
+            }
+            catch (IOException exc)
+            {
+                StopRecording();
+                ShowRecordingError(exc);
+            }
+        }
+
+        void StopRecording()
+        {
+            Recorder.Dispose();
+            Recorder = null;
+            recordToggle.Text = "Record to CSV...";
+        }
+
+        void ShowRecordingError(Exception exc)
+        {
+            MessageBox.Show(this, "Failed to write the CSV file: " + exc.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void Attach(uint pid)
