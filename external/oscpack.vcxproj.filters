@@ -11,66 +11,66 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\external\oscpack\ip\IpEndpointName.cpp">
+    <ClCompile Include="oscpack\ip\IpEndpointName.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\ip\win32\NetworkingUtils.cpp">
+    <ClCompile Include="oscpack\ip\win32\NetworkingUtils.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\ip\win32\UdpSocket.cpp">
+    <ClCompile Include="oscpack\ip\win32\UdpSocket.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\osc\OscOutboundPacketStream.cpp">
+    <ClCompile Include="oscpack\osc\OscOutboundPacketStream.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\osc\OscPrintReceivedElements.cpp">
+    <ClCompile Include="oscpack\osc\OscPrintReceivedElements.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\osc\OscReceivedElements.cpp">
+    <ClCompile Include="oscpack\osc\OscReceivedElements.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\external\oscpack\osc\OscTypes.cpp">
+    <ClCompile Include="oscpack\osc\OscTypes.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\external\oscpack\ip\IpEndpointName.h">
+    <ClInclude Include="oscpack\ip\IpEndpointName.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\ip\NetworkingUtils.h">
+    <ClInclude Include="oscpack\ip\NetworkingUtils.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\ip\PacketListener.h">
+    <ClInclude Include="oscpack\ip\PacketListener.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\ip\TimerListener.h">
+    <ClInclude Include="oscpack\ip\TimerListener.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\ip\UdpSocket.h">
+    <ClInclude Include="oscpack\ip\UdpSocket.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\MessageMappingOscPacketListener.h">
+    <ClInclude Include="oscpack\osc\MessageMappingOscPacketListener.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscException.h">
+    <ClInclude Include="oscpack\osc\OscException.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscHostEndianness.h">
+    <ClInclude Include="oscpack\osc\OscHostEndianness.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscOutboundPacketStream.h">
+    <ClInclude Include="oscpack\osc\OscOutboundPacketStream.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscPacketListener.h">
+    <ClInclude Include="oscpack\osc\OscPacketListener.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscPrintReceivedElements.h">
+    <ClInclude Include="oscpack\osc\OscPrintReceivedElements.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscReceivedElements.h">
+    <ClInclude Include="oscpack\osc\OscReceivedElements.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="..\external\oscpack\osc\OscTypes.h">
+    <ClInclude Include="oscpack\osc\OscTypes.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
