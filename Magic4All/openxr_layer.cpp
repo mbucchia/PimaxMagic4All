@@ -915,7 +915,7 @@ namespace {
             if (m_eyeTrackerActionSet == XR_NULL_HANDLE) {
                 XrActionSetCreateInfo actionSetCreateInfo{XR_TYPE_ACTION_SET_CREATE_INFO, nullptr};
                 strcpy_s(actionSetCreateInfo.actionSetName, "pimax_magic4all_eye_tracker");
-                strcpy_s(actionSetCreateInfo.localizedActionSetName, "Eye Tracker");
+                strcpy_s(actionSetCreateInfo.localizedActionSetName, "PimaxMagic4All Eye Tracker");
                 actionSetCreateInfo.priority = 0;
                 if (XR_FAILED(m_xrCreateActionSet(m_instance, &actionSetCreateInfo, &m_eyeTrackerActionSet))) {
                     Log("Failed to create the eye tracker action set\n");
@@ -925,7 +925,7 @@ namespace {
 
                 XrActionCreateInfo actionCreateInfo{XR_TYPE_ACTION_CREATE_INFO, nullptr};
                 strcpy_s(actionCreateInfo.actionName, "pimax_magic4all_eye_tracker");
-                strcpy_s(actionCreateInfo.localizedActionName, "Eye Tracker");
+                strcpy_s(actionCreateInfo.localizedActionName, "PimaxMagic4All Eye Tracker");
                 actionCreateInfo.actionType = XR_ACTION_TYPE_POSE_INPUT;
                 actionCreateInfo.countSubactionPaths = 0;
                 if (XR_FAILED(m_xrCreateAction(m_eyeTrackerActionSet, &actionCreateInfo, &m_eyeGazeAction))) {
