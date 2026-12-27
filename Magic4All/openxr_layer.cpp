@@ -105,9 +105,11 @@ namespace {
         uint32_t gpuFrameTimeSamples;
         uint32_t framesSubmitted;
         uint32_t isQuadViews;
+        uint32_t isUnsupported;
+        uint32_t reserved;
     };
     static_assert(offsetof(SharedApplicationInfo, cpuFrameTimeSumUs) == 8 + XR_MAX_APPLICATION_NAME_SIZE);
-    static_assert(sizeof(SharedApplicationInfo) == 8 + XR_MAX_APPLICATION_NAME_SIZE + 32);
+    static_assert(sizeof(SharedApplicationInfo) == 8 + XR_MAX_APPLICATION_NAME_SIZE + 40);
 
     constexpr uint32_t k_NumGpuTimers = 3;
     constexpr uint64_t k_NoActionsFrameThreshold = 100;
@@ -218,6 +220,7 @@ namespace {
                 }
 
                 std::unique_lock lock(m_mutex);
+                publishIsUnsupported(!entry);
                 if (entry) {
                     m_session = *session;
                     m_d3d11Device = reinterpret_cast<const XrGraphicsBindingD3D11KHR*>(entry)->device;
@@ -719,7 +722,7 @@ namespace {
                     *instance, "xrDestroyInstance", reinterpret_cast<PFN_xrVoidFunction*>(&m_xrDestroyInstance)))) {
                 m_xrDestroyInstance = nullptr;
             }
-            publishApplication(instanceCreateInfo->applicationInfo.applicationName);
+            publishApplication(instanceCreateInfo->applicationInfo.applicationName, true /* isUnsupported */);
             m_isOpenXrApplication = true;
 
             return result;
@@ -1033,7 +1036,7 @@ namespace {
             return location.pose;
         }
 
-        void publishApplication(const char* applicationName) {
+        void publishApplication(const char* applicationName, bool isUnsupported = false) {
             // If another OpenXR application already published, take over (the most recent one wins).
             m_applicationInfoMapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE,
                                                               nullptr,
@@ -1062,8 +1065,15 @@ namespace {
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->gpuFrameTimeSamples), 0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->framesSubmitted), 0);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->isQuadViews), 0);
+            InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->isUnsupported), isUnsupported);
             InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->processId),
                                 static_cast<LONG>(GetCurrentProcessId()));
+        }
+
+        void publishIsUnsupported(bool isUnsupported) {
+            if (m_applicationInfo && m_applicationInfo->processId == GetCurrentProcessId()) {
+                InterlockedExchange(reinterpret_cast<volatile LONG*>(&m_applicationInfo->isUnsupported), isUnsupported);
+            }
         }
 
         void publishGpuFrameTime(uint64_t gpuFrameTimeUs) {

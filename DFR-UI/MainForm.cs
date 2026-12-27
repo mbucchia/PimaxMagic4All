@@ -138,11 +138,15 @@ namespace DFR_UI
             if (openXrApp != null)
             {
                 appLabel.Text = "Current application: " + openXrApp.ApplicationName + " (" + openXrApp.ProcessId + ", OpenXR)";
-                if (openXrApp.IsQuadViews)
+                if (openXrApp.IsUnsupported)
+                {
+                    appLabel.Text += "\nNot using Direct3D 11: Foveated Rendering is not available.";
+                }
+                else if (openXrApp.IsQuadViews)
                 {
                     appLabel.Text += "\nUsing quad views: our Foveated Rendering is off.";
                 }
-                SetEnabled(true);
+                SetEnabled(!openXrApp.IsUnsupported && !openXrApp.IsQuadViews);
                 ShowButtons(false);
                 AttachedApplication = openXrApp.ProcessId;
             }
