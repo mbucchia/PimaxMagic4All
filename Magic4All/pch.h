@@ -32,6 +32,7 @@
 #include <functional>
 #define _USE_MATH_DEFINES
 #include <math.h>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>

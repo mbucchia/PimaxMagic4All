@@ -586,14 +586,12 @@ namespace {
                 return XR_ERROR_INITIALIZATION_FAILED;
             }
 
-            m_xrGetInstanceProcAddr = apiLayerInfo->nextInfo->nextGetInstanceProcAddr;
-
             // LibMagic only supports D3D11. Leave the other applications alone.
             const bool isD3D11Requested = std::any_of(
                 instanceCreateInfo->enabledExtensionNames,
                 instanceCreateInfo->enabledExtensionNames + instanceCreateInfo->enabledExtensionCount,
                 [](const char* name) { return std::string_view(name) == XR_KHR_D3D11_ENABLE_EXTENSION_NAME; });
-            if (!isD3D11Requested) {
+            if (!isD3D11Requested || isInstanceHooked()) {
                 return createBypassedInstance(instanceCreateInfo, apiLayerInfo, instance);
             }
 
@@ -625,12 +623,15 @@ namespace {
             }
 
             // Resolve the functions that we call, intercepted or not.
+            // A process can have several instances at once, each with its own chain (and even its own OpenXR loader,
+            // eg: the one inside Meta's OVRPlugin). We only hook one at a time.
+            const PFN_xrGetInstanceProcAddr nextGetInstanceProcAddr = apiLayerInfo->nextInfo->nextGetInstanceProcAddr;
+            addInstance(*instance, nextGetInstanceProcAddr, true /* isHooked */);
             std::unique_lock lock(m_mutex);
             m_instance = *instance;
-            m_isBypassed = false;
             m_isEyeGazeExtensionEnabled = isEyeGazeExtensionEnabled;
 #define RESOLVE_NEXT_FUNCTION(name)                                                                                    \
-    if (XR_FAILED(m_xrGetInstanceProcAddr(*instance, #name, reinterpret_cast<PFN_xrVoidFunction*>(&m_##name)))) {      \
+    if (XR_FAILED(nextGetInstanceProcAddr(*instance, #name, reinterpret_cast<PFN_xrVoidFunction*>(&m_##name)))) {      \
         m_##name = nullptr;                                                                                            \
         Log("Failed to resolve " #name "\n");                                                                          \
     }
@@ -638,7 +639,8 @@ namespace {
             OPENXR_LAYER_HOOKED_FUNCTIONS(RESOLVE_NEXT_FUNCTION)
 #undef RESOLVE_NEXT_FUNCTION
 
-            publishApplication(instanceCreateInfo->applicationInfo.applicationName);
+            publishApplication(
+                *instance, instanceCreateInfo->applicationInfo.applicationName, false /* isUnsupported */);
             m_isOpenXrApplication = true;
 
             return result;
@@ -647,7 +649,10 @@ namespace {
         XrResult xrDestroyInstance(XrInstance instance) {
             {
                 std::unique_lock lock(m_mutex);
-                unpublishApplication();
+                if (instance == m_publishedInstance) {
+                    unpublishApplication();
+                    m_publishedInstance = XR_NULL_HANDLE;
+                }
                 if (instance == m_instance) {
                     // This also destroys all the children of the instance.
                     resetSession();
@@ -658,19 +663,32 @@ namespace {
                     m_instance = XR_NULL_HANDLE;
                 }
             }
-            return m_xrDestroyInstance(instance);
+
+            const std::optional<ChainedInstance> chainedInstance = findInstance(instance);
+            if (!chainedInstance || !chainedInstance->xrDestroyInstance) {
+                return XR_ERROR_HANDLE_INVALID;
+            }
+            {
+                std::unique_lock lock(m_instancesMutex);
+                m_instances.erase(instance);
+            }
+            return chainedInstance->xrDestroyInstance(instance);
         }
 
         XrResult xrGetInstanceProcAddr(XrInstance instance, const char* name, PFN_xrVoidFunction* function) {
-            const XrResult result = m_xrGetInstanceProcAddr ? m_xrGetInstanceProcAddr(instance, name, function)
-                                                            : XR_ERROR_FUNCTION_UNSUPPORTED;
+            const std::optional<ChainedInstance> chainedInstance = findInstance(instance);
+            if (!chainedInstance) {
+                return XR_ERROR_HANDLE_INVALID;
+            }
+
+            const XrResult result = chainedInstance->xrGetInstanceProcAddr(instance, name, function);
             if (XR_SUCCEEDED(result) && name && function && *function) {
                 const std::string_view apiName(name);
 
                 // Intercept the calls shimmed by our layer.
                 if (apiName == "xrDestroyInstance") {
                     *function = reinterpret_cast<PFN_xrVoidFunction>(hook_xrDestroyInstance);
-                } else if (m_isBypassed && instance != m_instance) {
+                } else if (!chainedInstance->isHooked) {
                     // Do not intercept anything else.
                 } else if (apiName == "xrPollEvent") {
                     *function = reinterpret_cast<PFN_xrVoidFunction>(hook_xrPollEvent);
@@ -701,6 +719,37 @@ namespace {
       private:
         OpenXrLayer() = default;
 
+        struct ChainedInstance {
+            PFN_xrGetInstanceProcAddr xrGetInstanceProcAddr;
+            PFN_xrDestroyInstance xrDestroyInstance;
+            bool isHooked;
+        };
+
+        void addInstance(XrInstance instance, PFN_xrGetInstanceProcAddr nextGetInstanceProcAddr, bool isHooked) {
+            ChainedInstance chainedInstance{nextGetInstanceProcAddr, nullptr, isHooked};
+            if (XR_FAILED(nextGetInstanceProcAddr(
+                    instance,
+                    "xrDestroyInstance",
+                    reinterpret_cast<PFN_xrVoidFunction*>(&chainedInstance.xrDestroyInstance)))) {
+                chainedInstance.xrDestroyInstance = nullptr;
+            }
+
+            std::unique_lock lock(m_instancesMutex);
+            m_instances.insert_or_assign(instance, chainedInstance);
+        }
+
+        std::optional<ChainedInstance> findInstance(XrInstance instance) {
+            std::unique_lock lock(m_instancesMutex);
+            // Some functions can be queried without an instance: any chain will do.
+            const auto it = instance != XR_NULL_HANDLE ? m_instances.find(instance) : m_instances.begin();
+            return it != m_instances.cend() ? std::make_optional(it->second) : std::nullopt;
+        }
+
+        bool isInstanceHooked() {
+            std::unique_lock lock(m_mutex);
+            return m_instance != XR_NULL_HANDLE;
+        }
+
         // We only publish the name of the application, so that DFR-UI does not mistake it for an OpenVR application
         // (when using SteamVR) and inject LibMagic.
         XrResult createBypassedInstance(const XrInstanceCreateInfo* instanceCreateInfo,
@@ -714,15 +763,16 @@ namespace {
                 return result;
             }
 
-            Log("Application does not request D3D11, bypassing the API layer\n");
+            addInstance(*instance, apiLayerInfo->nextInfo->nextGetInstanceProcAddr, false /* isHooked */);
 
             std::unique_lock lock(m_mutex);
-            m_isBypassed = true;
-            if (XR_FAILED(m_xrGetInstanceProcAddr(
-                    *instance, "xrDestroyInstance", reinterpret_cast<PFN_xrVoidFunction*>(&m_xrDestroyInstance)))) {
-                m_xrDestroyInstance = nullptr;
+            if (m_instance != XR_NULL_HANDLE) {
+                Log("Application already has an instance, bypassing the API layer for the new one\n");
+            } else {
+                Log("Application does not request D3D11, bypassing the API layer\n");
+                publishApplication(
+                    *instance, instanceCreateInfo->applicationInfo.applicationName, true /* isUnsupported */);
             }
-            publishApplication(instanceCreateInfo->applicationInfo.applicationName, true /* isUnsupported */);
             m_isOpenXrApplication = true;
 
             return result;
@@ -1036,7 +1086,9 @@ namespace {
             return location.pose;
         }
 
-        void publishApplication(const char* applicationName, bool isUnsupported = false) {
+        void publishApplication(XrInstance instance, const char* applicationName, bool isUnsupported) {
+            m_publishedInstance = instance;
+
             // If another OpenXR application already published, take over (the most recent one wins).
             m_applicationInfoMapping.reset(CreateFileMappingW(INVALID_HANDLE_VALUE,
                                                               nullptr,
@@ -1171,7 +1223,10 @@ namespace {
         std::mutex m_mutex;
 
         // Next in the chain (see OPENXR_LAYER_NEXT_FUNCTIONS and OPENXR_LAYER_HOOKED_FUNCTIONS).
-        PFN_xrGetInstanceProcAddr m_xrGetInstanceProcAddr = nullptr;
+        std::mutex m_instancesMutex;
+        std::map<XrInstance, ChainedInstance> m_instances;
+
+        // The functions for the instance that we hooked.
 #define DECLARE_NEXT_FUNCTION(name) PFN_##name m_##name = nullptr;
         OPENXR_LAYER_NEXT_FUNCTIONS(DECLARE_NEXT_FUNCTION)
         OPENXR_LAYER_HOOKED_FUNCTIONS(DECLARE_NEXT_FUNCTION)
@@ -1179,8 +1234,8 @@ namespace {
 
         XrInstance m_instance = XR_NULL_HANDLE;
 
-        // Whether the last instance created is for an application that we cannot support.
-        bool m_isBypassed = false;
+        // The instance that DFR-UI knows about.
+        XrInstance m_publishedInstance = XR_NULL_HANDLE;
 
         // The XrSession we hooked.
         XrSession m_session = XR_NULL_HANDLE;
